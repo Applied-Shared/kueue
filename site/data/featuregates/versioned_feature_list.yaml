@@ -391,6 +391,12 @@
     lockToDefault: false
     preRelease: Beta
     version: "0.5"
+- name: PodAnnotationResources
+  versionedSpecs:
+  - default: false
+    lockToDefault: false
+    preRelease: Alpha
+    version: "0.19"
 - name: PodGroupSchedulingShapeOrdering
   versionedSpecs:
   - default: false

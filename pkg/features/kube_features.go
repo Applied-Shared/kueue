@@ -216,6 +216,12 @@ const (
 	// branch holds the refusal until those entries are renamed.
 	ReservedResourceNameValidation featuregate.Feature = "ReservedResourceNameValidation"
 
+	// owner: @ayyub-abdulrezak-ai
+	//
+	// Count the values of the PodTemplate annotations listed in
+	// resources.podAnnotationResources as resource requests of the PodSet.
+	PodAnnotationResources featuregate.Feature = "PodAnnotationResources"
+
 	// owner: @MaysaMacedo
 	// kep: https://github.com/kubernetes-sigs/kueue/tree/main/keps/7513-quota-check-strategy
 	//
@@ -924,6 +930,9 @@ var defaultVersionedFeatureGates = map[featuregate.Feature]featuregate.Versioned
 		{Version: version.MustParse("0.19"), Default: true, PreRelease: featuregate.Beta},
 	},
 	ReservedResourceNameValidation: {
+		{Version: version.MustParse("0.19"), Default: false, PreRelease: featuregate.Alpha},
+	},
+	PodAnnotationResources: {
 		{Version: version.MustParse("0.19"), Default: false, PreRelease: featuregate.Alpha},
 	},
 

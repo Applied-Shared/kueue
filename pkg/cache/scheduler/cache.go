@@ -92,6 +92,13 @@ func WithResourceTransformations(transforms []config.ResourceTransformation) Opt
 	}
 }
 
+// WithPodAnnotationResources sets the PodTemplate annotations counted as resource requests.
+func WithPodAnnotationResources(mappings []config.PodAnnotationResource) Option {
+	return func(c *Cache) {
+		c.workloadInfoOptions = append(c.workloadInfoOptions, workload.WithPodAnnotationResources(mappings))
+	}
+}
+
 func WithFairSharing(enabled bool) Option {
 	return func(c *Cache) {
 		c.fairSharingEnabled = enabled

@@ -34,6 +34,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/conversion"
 	"k8s.io/apimachinery/pkg/util/sets"
+	"k8s.io/apimachinery/pkg/util/validation/field"
 	resourcehelpers "k8s.io/component-helpers/resource"
 	"k8s.io/klog/v2"
 	"k8s.io/utils/clock"
@@ -121,6 +122,7 @@ type InfoOptions struct {
 	effectivePodSpecs        *[]corev1.PodSpec
 	excludedResourcePrefixes []string
 	resourceTransformations  map[corev1.ResourceName]*config.ResourceTransformation
+	podAnnotationResources   []config.PodAnnotationResource
 	preserveTotalRequests    bool
 	skipSchedulingHash       bool
 	dra
@@ -141,6 +143,13 @@ func WithExcludedResourcePrefixes(n []string) InfoOption {
 func WithResourceTransformations(transforms []config.ResourceTransformation) InfoOption {
 	return func(o *InfoOptions) {
 		o.resourceTransformations = utilslices.ToRefMap(transforms, func(e *config.ResourceTransformation) corev1.ResourceName { return e.Input })
+	}
+}
+
+// WithPodAnnotationResources sets the PodTemplate annotations counted as resource requests.
+func WithPodAnnotationResources(mappings []config.PodAnnotationResource) InfoOption {
+	return func(o *InfoOptions) {
+		o.podAnnotationResources = mappings
 	}
 }
 
@@ -218,6 +227,12 @@ type Info struct {
 	// NominationMapping is the mapping of PodSets resources and their flavors
 	// based on the nomination phase.
 	NominationMapping PodSetResourcesToFlavors
+
+	// PodAnnotationResourceErrors lists the PodTemplate annotations which are
+	// mapped to a resource but whose value is not a valid quantity. Such an
+	// annotation requests nothing, so the workload must not be admitted while
+	// the list is not empty.
+	PodAnnotationResourceErrors field.ErrorList
 }
 
 type PodSetResources struct {
@@ -398,8 +413,9 @@ func (i *Info) rebuildTotalRequests(options *InfoOptions) {
 	if !options.preserveTotalRequests {
 		if admitted {
 			i.TotalRequests = totalRequestsFromAdmission(i)
+			i.PodAnnotationResourceErrors = nil
 		} else {
-			i.TotalRequests = totalRequestsFromPodSets(i, options)
+			i.TotalRequests, i.PodAnnotationResourceErrors = totalRequestsFromPodSets(i, options)
 		}
 	}
 }
@@ -726,11 +742,44 @@ func subtractReplacedRequestsFrom(retained corev1.ResourceList, spec *corev1.Pod
 	}
 }
 
-func totalRequestsFromPodSets(wi *Info, info *InfoOptions) []PodSetResources {
+// podAnnotationRequests returns what a Pod requests through the annotations of
+// its template, and an error for each mapped annotation whose value cannot be
+// counted. Such an annotation contributes no request.
+func podAnnotationRequests(annotations map[string]string, mappings []config.PodAnnotationResource, annotationsPath *field.Path) (corev1.ResourceList, field.ErrorList) {
+	if !features.Enabled(features.PodAnnotationResources) {
+		return nil, nil
+	}
+	var (
+		requests corev1.ResourceList
+		errs     field.ErrorList
+	)
+	for _, mapping := range mappings {
+		value, ok := annotations[mapping.Annotation]
+		if !ok {
+			continue
+		}
+		quantity, err := resource.ParseQuantity(value)
+		if err != nil {
+			errs = append(errs, field.Invalid(annotationsPath.Key(mapping.Annotation), value,
+				fmt.Sprintf("must be a quantity of resource %q: %v", mapping.Resource, err)))
+			continue
+		}
+		if quantity.Sign() < 0 {
+			errs = append(errs, field.Invalid(annotationsPath.Key(mapping.Annotation), value,
+				fmt.Sprintf("must be a non-negative quantity of resource %q", mapping.Resource)))
+			continue
+		}
+		requests = utilresource.MergeResourceListKeepSum(requests, corev1.ResourceList{mapping.Resource: quantity})
+	}
+	return requests, errs
+}
+
+func totalRequestsFromPodSets(wi *Info, info *InfoOptions) ([]PodSetResources, field.ErrorList) {
 	wl := wi.Obj
 	if len(wl.Spec.PodSets) == 0 {
-		return nil
+		return nil, nil
 	}
+	var annotationErrs field.ErrorList
 	res := make([]PodSetResources, 0, len(wl.Spec.PodSets))
 	currentCounts := podSetsCountsAfterReclaim(wl)
 	for i, ps := range wl.Spec.PodSets {
@@ -740,6 +789,10 @@ func totalRequestsFromPodSets(wi *Info, info *InfoOptions) []PodSetResources {
 			Count: count,
 		}
 		specRequests := resources.PodRequests(wi.PodSpec(i))
+		annotationRequests, errs := podAnnotationRequests(ps.Template.Annotations, info.podAnnotationResources,
+			PodSetsPath.Index(i).Child("template", "metadata", "annotations"))
+		annotationErrs = append(annotationErrs, errs...)
+		specRequests = utilresource.MergeResourceListKeepSum(specRequests, annotationRequests)
 		retained, generated := applyResourceTransformations(specRequests, info.resourceTransformations)
 		retained = dropExcludedResources(retained, info.excludedResourcePrefixes)
 		if features.Enabled(features.KueueDRAIntegration) && info.preprocessedDRAResources != nil {
@@ -764,7 +817,7 @@ func totalRequestsFromPodSets(wi *Info, info *InfoOptions) []PodSetResources {
 		res = append(res, setRes)
 	}
 
-	return res
+	return res, annotationErrs
 }
 
 func totalRequestsFromAdmission(wi *Info) []PodSetResources {
