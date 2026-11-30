@@ -101,6 +101,13 @@ func WithResourceTransformations(transforms []config.ResourceTransformation) Opt
 	}
 }
 
+// WithPodAnnotationResources sets the PodTemplate annotations counted as resource requests.
+func WithPodAnnotationResources(mappings []config.PodAnnotationResource) Option {
+	return func(m *Manager) {
+		m.workloadInfoOptions = append(m.workloadInfoOptions, workload.WithPodAnnotationResources(mappings))
+	}
+}
+
 // WithRoleTracker sets the roleTracker for HA metrics.
 func WithRoleTracker(tracker *roletracker.RoleTracker) Option {
 	return func(m *Manager) {

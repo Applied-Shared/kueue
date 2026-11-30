@@ -466,6 +466,72 @@ The Workload obtains an effective resource requests for quota purposes:
         example.com/credits: 61
 ```
 
+## Count Pod annotations as resource requests
+
+{{< feature-state state="alpha" for_version="v0.19" >}}
+
+Some schedulers and device plugins read a request from a Pod annotation
+instead of the resource requests of its containers. Kueue cannot see such a
+request, so the Workload is admitted without it being counted against quota.
+
+An administrator may list the annotations of the Pod template whose values
+Kueue counts as resource requests. For each PodSet which has the annotation,
+the value is parsed as a quantity and added to the requests of a single Pod
+under the configured resource name. The Pods created by the Workload are not
+changed.
+
+The requests are added before the
+[resource transformations](#transform-resources-for-quota-management) are
+applied, so the resource may be used as the `input` or the `multiplyBy` of a
+transformation.
+
+To use the feature, enable the `PodAnnotationResources` feature gate, follow the
+[installation instructions for using a custom configuration](/docs/installation#install-a-custom-configured-released-version)
+and extend the Kueue configuration with fields similar to the following:
+
+```yaml
+apiVersion: config.kueue.x-k8s.io/v1beta2
+kind: Configuration
+featureGates:
+  PodAnnotationResources: true
+resources:
+  podAnnotationResources:
+  - annotation: example.com/gpu-memory
+    resource: example.com/gpu-memory
+```
+
+With this example configuration, a Pod template with:
+```yaml
+    metadata:
+      annotations:
+        example.com/gpu-memory: "2000"
+    spec:
+      containers:
+      - resources:
+          requests:
+            cpu: 1
+```
+
+The Workload obtains an effective resource requests for quota purposes:
+
+```yaml
+    resources:
+      requests:
+        cpu: 1
+        example.com/gpu-memory: 2000
+```
+
+A Workload with a PodSet whose annotation value is not a valid non-negative
+quantity is not admitted, and its `QuotaReserved` condition reports the
+annotation.
+
+{{% alert title="Note" color="primary" %}}
+Kueue only accounts for the request. The component which reads the annotation
+remains responsible for placing the Pods, so
+[Topology Aware Scheduling](/docs/concepts/topology_aware_scheduling) does not
+consider the annotated request when it selects nodes.
+{{% /alert %}}
+
 ## Change quota check strategy for admission
 
 By default, administrators must specify all resources required by workloads in the ClusterQueue's `.spec.resourceGroups[*]`.

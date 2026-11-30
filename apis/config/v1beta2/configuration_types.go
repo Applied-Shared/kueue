@@ -605,6 +605,34 @@ type Resources struct {
 	// for Dynamic Resource Allocation support.
 	// +optional
 	DeviceClassMappings []DeviceClassMapping `json:"deviceClassMappings,omitempty"`
+
+	// PodAnnotationResources defines PodTemplate annotations whose values are
+	// counted as resource requests of the PodSet, in addition to the requests of
+	// its containers. It lets Kueue account for a request which is expressed
+	// only as an annotation, for example one read by a custom scheduler.
+	// The derived requests are computed before Transformations are applied, so
+	// they can be used as the input or the multiplyBy of a transformation.
+	// This is intended to be a map with Annotation as the key (enforced by validation code).
+	// It requires the PodAnnotationResources feature gate.
+	// +optional
+	PodAnnotationResources []PodAnnotationResource `json:"podAnnotationResources,omitempty"`
+}
+
+// PodAnnotationResource maps a PodTemplate annotation to a resource request.
+type PodAnnotationResource struct {
+	// Annotation is the key of the PodTemplate annotation holding the requested
+	// quantity for a single Pod, for example "2000" or "500m".
+	// A PodSet without the annotation requests nothing through this mapping.
+	// A workload with a PodSet whose annotation value is not a valid
+	// non-negative quantity is not admitted.
+	Annotation string `json:"annotation"`
+
+	// Resource is the name of the resource requested with the quantity of the
+	// annotation. The quantity is added to the amount of the same resource
+	// requested by the containers of the Pod, if any.
+	// It must not be `pods`; that exact name is reserved for Kueue's internal
+	// Pod-count accounting.
+	Resource corev1.ResourceName `json:"resource"`
 }
 
 type ResourceTransformationStrategy string

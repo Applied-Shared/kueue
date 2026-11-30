@@ -65,10 +65,12 @@ func UseLimitsAsMissingRequestsInPod(pod *corev1.PodSpec) {
 }
 
 // ValidateResources validates that requested resources are less or equal
-// to limits.
+// to limits, and that the annotations counted as resource requests hold
+// valid quantities.
 func ValidateResources(wi *Info) field.ErrorList {
-	// requests should be less than limits.
 	var allErrors field.ErrorList
+	allErrors = append(allErrors, wi.PodAnnotationResourceErrors...)
+	// requests should be less than limits.
 	for i := range wi.Obj.Spec.PodSets {
 		spec := wi.PodSpec(i)
 		podSpecPath := PodSetsPath.Index(i).Child("template").Child("spec")

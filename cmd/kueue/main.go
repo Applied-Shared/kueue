@@ -345,6 +345,10 @@ func main() {
 		cacheOptions = append(cacheOptions, schdcache.WithResourceTransformations(cfg.Resources.Transformations))
 		queueOptions = append(queueOptions, qcache.WithResourceTransformations(cfg.Resources.Transformations))
 	}
+	if cfg.Resources != nil && len(cfg.Resources.PodAnnotationResources) > 0 {
+		cacheOptions = append(cacheOptions, schdcache.WithPodAnnotationResources(cfg.Resources.PodAnnotationResources))
+		queueOptions = append(queueOptions, qcache.WithPodAnnotationResources(cfg.Resources.PodAnnotationResources))
+	}
 	var draMapper *dra.ResourceMapper
 	var draBackedResources *dra.ExtendedResourceCache
 	if features.Enabled(features.KueueDRAIntegration) {

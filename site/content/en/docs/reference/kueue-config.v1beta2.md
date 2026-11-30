@@ -265,7 +265,7 @@ using the ClusterProfile API.</p>
 </td>
 </tr>
 <tr><td><code>credentialsProviders</code><br/>
-<a href="#config-kueue-x-k8s-io-v1beta2-ClusterProfileCredentialsProvider"><code>[]ClusterProfileCredentialsProvider</code></a>
+<a href="#config-kueue-x-k8s-io-v1beta2-ClusterProfileAccessProvider"><code>[]ClusterProfileAccessProvider</code></a>
 </td>
 <td>
    <p>CredentialsProviders defines a list of providers to obtain credentials of worker clusters
@@ -309,19 +309,6 @@ are mutually exclusive.</p>
 </tr>
 </tbody>
 </table>
-
-## `ClusterProfileCredentialsProvider`     {#config-kueue-x-k8s-io-v1beta2-ClusterProfileCredentialsProvider}
-    
-
-**Appears in:**
-
-- [ClusterProfile](#config-kueue-x-k8s-io-v1beta2-ClusterProfile)
-
-
-<p>ClusterProfileAccessProvider defines an access provider in the ClusterProfile API.</p>
-
-
-
 
 ## `ControllerConfigurationSpec`     {#config-kueue-x-k8s-io-v1beta2-ControllerConfigurationSpec}
     
@@ -1221,6 +1208,47 @@ A nil value disables automatic deletion of Workloads.</p>
 </tbody>
 </table>
 
+## `PodAnnotationResource`     {#config-kueue-x-k8s-io-v1beta2-PodAnnotationResource}
+    
+
+**Appears in:**
+
+- [Resources](#config-kueue-x-k8s-io-v1beta2-Resources)
+
+
+<p>PodAnnotationResource maps a PodTemplate annotation to a resource request.</p>
+
+
+<table class="table">
+<thead><tr><th width="30%">Field</th><th>Description</th></tr></thead>
+<tbody>
+    
+  
+<tr><td><code>annotation</code> <B>[Required]</B><br/>
+<code>string</code>
+</td>
+<td>
+   <p>Annotation is the key of the PodTemplate annotation holding the requested
+quantity for a single Pod, for example &quot;2000&quot; or &quot;500m&quot;.
+A PodSet without the annotation requests nothing through this mapping.
+A workload with a PodSet whose annotation value is not a valid
+non-negative quantity is not admitted.</p>
+</td>
+</tr>
+<tr><td><code>resource</code> <B>[Required]</B><br/>
+<a href="https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.28/#resourcename-v1-core"><code>k8s.io/api/core/v1.ResourceName</code></a>
+</td>
+<td>
+   <p>Resource is the name of the resource requested with the quantity of the
+annotation. The quantity is added to the amount of the same resource
+requested by the containers of the Pod, if any.
+It must not be <code>pods</code>; that exact name is reserved for Kueue's internal
+Pod-count accounting.</p>
+</td>
+</tr>
+</tbody>
+</table>
+
 ## `PreemptionStrategy`     {#config-kueue-x-k8s-io-v1beta2-PreemptionStrategy}
     
 (Alias of `string`)
@@ -1438,6 +1466,20 @@ This is intended to be a map with Input as the key (enforced by validation code)
 <td>
    <p>DeviceClassMappings defines mappings from device classes to logical resources
 for Dynamic Resource Allocation support.</p>
+</td>
+</tr>
+<tr><td><code>podAnnotationResources</code><br/>
+<a href="#config-kueue-x-k8s-io-v1beta2-PodAnnotationResource"><code>[]PodAnnotationResource</code></a>
+</td>
+<td>
+   <p>PodAnnotationResources defines PodTemplate annotations whose values are
+counted as resource requests of the PodSet, in addition to the requests of
+its containers. It lets Kueue account for a request which is expressed
+only as an annotation, for example one read by a custom scheduler.
+The derived requests are computed before Transformations are applied, so
+they can be used as the input or the multiplyBy of a transformation.
+This is intended to be a map with Annotation as the key (enforced by validation code).
+It requires the PodAnnotationResources feature gate.</p>
 </td>
 </tr>
 </tbody>

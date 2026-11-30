@@ -68,6 +68,7 @@ var (
 	internalCertManagementPath            = field.NewPath("internalCertManagement")
 	resourceTransformationPath            = field.NewPath("resources", "transformations")
 	dynamicResourceAllocationPath         = field.NewPath("resources", "deviceClassMappings")
+	podAnnotationResourcesPath            = field.NewPath("resources", "podAnnotationResources")
 	objectRetentionPoliciesPath           = field.NewPath("objectRetentionPolicies")
 	objectRetentionPoliciesWorkloadsPath  = objectRetentionPoliciesPath.Child("workloads")
 	tlsPath                               = field.NewPath("tls")
@@ -98,6 +99,7 @@ func Validate(c *configapi.Configuration, scheme *runtime.Scheme) field.ErrorLis
 	allErrs = append(allErrs, validateInternalCertManagement(c)...)
 	allErrs = append(allErrs, validateResourceTransformations(c)...)
 	allErrs = append(allErrs, validateDeviceClassMappings(c)...)
+	allErrs = append(allErrs, validatePodAnnotationResources(c)...)
 	allErrs = append(allErrs, validateManagedJobsNamespaceSelector(c)...)
 	allErrs = append(allErrs, validateObjectRetentionPolicies(c)...)
 	allErrs = append(allErrs, validateTLS(c)...)
@@ -487,6 +489,47 @@ func validateResourceTransformations(c *configapi.Configuration) field.ErrorList
 			}
 			if transform.MultiplyBy == corev1.ResourcePods {
 				allErrs = append(allErrs, reservedResourceNameError(resourceTransformationPath.Index(idx).Child("multiplyBy")))
+			}
+		}
+	}
+	return allErrs
+}
+
+func validatePodAnnotationResources(c *configapi.Configuration) field.ErrorList {
+	if c.Resources == nil || len(c.Resources.PodAnnotationResources) == 0 {
+		return nil
+	}
+	var allErrs field.ErrorList
+	// The mappings are only applied behind the gate. Accepting them without it
+	// would leave the annotated requests silently unaccounted.
+	if !features.Enabled(features.PodAnnotationResources) {
+		allErrs = append(allErrs, field.Forbidden(podAnnotationResourcesPath,
+			fmt.Sprintf("requires the %s feature gate", features.PodAnnotationResources)))
+	}
+	seenAnnotations := sets.New[string]()
+	for idx, mapping := range c.Resources.PodAnnotationResources {
+		annotationPath := podAnnotationResourcesPath.Index(idx).Child("annotation")
+		switch {
+		case mapping.Annotation == "":
+			allErrs = append(allErrs, field.Required(annotationPath, "must name a PodTemplate annotation"))
+		case seenAnnotations.Has(mapping.Annotation):
+			allErrs = append(allErrs, field.Duplicate(annotationPath, mapping.Annotation))
+		default:
+			seenAnnotations.Insert(mapping.Annotation)
+			if errs := apimachineryutilvalidation.IsQualifiedName(mapping.Annotation); len(errs) > 0 {
+				allErrs = append(allErrs, field.Invalid(annotationPath, mapping.Annotation, strings.Join(errs, "; ")))
+			}
+		}
+
+		resourcePath := podAnnotationResourcesPath.Index(idx).Child("resource")
+		switch mapping.Resource {
+		case "":
+			allErrs = append(allErrs, field.Required(resourcePath, "must name a resource"))
+		case corev1.ResourcePods:
+			allErrs = append(allErrs, reservedResourceNameError(resourcePath))
+		default:
+			if errs := apimachineryutilvalidation.IsQualifiedName(string(mapping.Resource)); len(errs) > 0 {
+				allErrs = append(allErrs, field.Invalid(resourcePath, mapping.Resource, strings.Join(errs, "; ")))
 			}
 		}
 	}
